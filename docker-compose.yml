@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # FastAPI Backend
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: appmetrics-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - API_KEY=${API_KEY:-demo_api_key}
+      - SECRET_KEY=${SECRET_KEY:-demo_secret_change_in_production}
+    volumes:
+      - ./backend:/app/backend
+      - ./data:/app/data
+    networks:
+      - appmetrics-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Streamlit Frontend
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: appmetrics-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./frontend:/app/frontend
+    networks:
+      - appmetrics-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # Redis Cache (Optional)
+  redis:
+    image: redis:7-alpine
+    container_name: appmetrics-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - appmetrics-network
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+
+networks:
+  appmetrics-network:
+    driver: bridge
+
+volumes:
+  redis-data:
